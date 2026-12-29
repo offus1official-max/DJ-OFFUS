@@ -51,6 +51,13 @@ main{padding-bottom:110px}
 .redes img{width:32px;height:32px;flex:none}
 .redes b{overflow-wrap:anywhere}
 #oir .cerrar{display:block;width:auto;min-height:44px;margin:0 0 6px auto;padding:6px 16px;background:#fff;color:#101010;border-color:#fff}
+#ventana{box-sizing:border-box;width:min(20rem,calc(100% - 40px));padding:28px 20px 20px;border:3px solid #2fbf62;border-radius:20px;background:#1c1c1c;color:#fff;text-align:center}
+#ventana.mal{border-color:#ff6b61}
+#ventana[open]{animation:entrar .5s cubic-bezier(.2,1.4,.4,1)}
+#ventana::backdrop{background:rgba(0,0,0,.55);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+#ventana p{color:#fff;font-size:1.5rem;font-weight:800;line-height:1.3;margin:0 0 20px}
+@keyframes entrar{from{opacity:0;transform:translateY(40px) scale(.7)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){#ventana[open]{animation:none}}
 </style>
 </head>
 <body>
@@ -88,6 +95,10 @@ main{padding-bottom:110px}
 <p id="aviso" role="status"></p>
 <div id="oir"></div>
 </main>
+<dialog id="ventana" aria-labelledby="ventanaTexto">
+<p id="ventanaTexto"></p>
+<button type="button" id="ventanaCerrar" class="principal">Cerrar</button>
+</dialog>
 <script>
 // CONFIGURACIÓN: cambia estos datos
 const YT_KEY = "AIzaSyC0C1LG3gJDwEB6fzeUcJjmpOCYw3Q5H00"; // clave de YouTube restringida a tu sitio
@@ -219,6 +230,14 @@ const activar = () => {
 $("nombre").oninput = activar;
 $("foto").onchange = activar;
 $("pagado").onchange = activar; activar();
+function ventana(aceptado) {
+  const v = $("ventana");
+  $("ventanaTexto").textContent = aceptado ? "Pedido aceptado, ¡suena pronto! 😎✅" : "Pedido rechazado";
+  v.classList.toggle("mal", !aceptado);
+  if (v.open) v.close();
+  v.showModal();
+}
+$("ventanaCerrar").onclick = () => $("ventana").close();
 const api = d => fetch(API, { method: "POST", body: JSON.stringify(d) }).then(r => r.json());
 function reducir(archivo) {
   return new Promise((ok, mal) => {
@@ -243,8 +262,8 @@ $("enviar").onclick = async () => {
       const e = (await api({ accion: "estado", id: r.id }).catch(() => ({}))).estado;
       if (e !== "aceptado" && e !== "rechazado") return;
       clearInterval(reloj);
-      decir(e === "aceptado" ? "✅ ¡Pedido aceptado! Pronto suena." : "❌ Pedido rechazado. Acércate al DJ.");
-      $("aviso").scrollIntoView({ block: "center" });
+      decir(e === "aceptado" ? "Pedido aceptado, ¡suena pronto! 😎✅" : "Pedido rechazado");
+      ventana(e === "aceptado");
     }, 10000);
   } catch (e) { decir("No se pudo enviar. Inténtalo otra vez."); activar(); }
 };
