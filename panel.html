@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panel DJ OFFUS</title>
+<style>body{margin:auto;max-width:28rem;padding:16px;background:#101010;color:#fff;font:17px/1.45 system-ui,sans-serif}
+input,button{font:inherit;padding:10px;border-radius:10px;border:2px solid #777;background:#1c1c1c;color:#fff}
+article{border:2px solid #555;border-radius:12px;padding:12px;margin-top:12px}article button{margin:6px 6px 0 0}img{max-width:100%}a{color:#8cf}</style></head><body>
+<h1>Pedidos</h1>
+<input id="pin" type="password" placeholder="Tu clave"> <button id="entrar">Entrar</button>
+<p id="msg"></p><div id="lista"></div>
+<script>
+const API = "https://script.google.com/macros/s/AKfycbzAvtZ9xFi_Il_3SoVCuo98QTX7n-8bjLJH0cU3MZ619BjZ0hc1EjDwmWJshSL-7y5mDg/exec";
+const $ = id => document.getElementById(id);
+let pin = "", firma = "";
+const api = d => fetch(API, { method: "POST", body: JSON.stringify({ ...d, pin }) }).then(r => r.json());
+function crear(tipo, texto, padre) { const x = document.createElement(tipo); x.textContent = texto; padre.appendChild(x); return x; }
+async function cargar() {
+  if (!API) return $("msg").textContent = "Falta poner el enlace de Apps Script.";
+  try {
+    const d = await api({ accion: "lista" });
+    if (d.error) return $("msg").textContent = d.error;
+    $("msg").textContent = "Pendientes: " + d.pedidos.filter(p => p.estado === "pendiente").length;
+    const nueva = JSON.stringify(d.pedidos);
+    if (nueva === firma) return;
+    firma = nueva; $("lista").replaceChildren();
+    const peso = p => p.estado !== "pendiente" ? 2 : p.prio ? 0 : 1;
+    d.pedidos.sort((a, b) => peso(a) - peso(b)).forEach(p => {
+      const c = crear("article", "", $("lista"));
+      crear("b", (p.prio ? "⚡ PRIORIDAD · " : "") + p.cancion, c);
+      crear("div", p.nombre + " · Bs " + p.monto + " · " + new Date(p.fecha).toLocaleTimeString(), c);
+      if (p.dedica) crear("div", "Dedicatoria: " + p.dedica, c);
+      if (/^[\w-]{11}$/.test(p.video)) { const a = crear("a", "Ver video", c); a.href = "https://youtu.be/" + p.video; a.target = "_blank"; }
+      crear("div", "Estado: " + p.estado, c);
+      crear("button", "Ver comprobante", c).onclick = async e => {
+        e.target.disabled = true;
+        const r = await api({ accion: "foto", id: p.id });
+        crear("img", "", c).src = "data:image/jpeg;base64," + r.foto;
+      };
+      if (p.estado === "pendiente") [["Aceptar", "aceptado"], ["Rechazar", "rechazado"]].forEach(([t, estado]) =>
+        crear("button", t, c).onclick = async () => { await api({ accion: "marcar", id: p.id, estado }); cargar(); });
+    });
+  } catch (e) { $("msg").textContent = "Sin conexión, reintentando…"; }
+}
+$("entrar").onclick = () => { pin = $("pin").value; firma = ""; cargar(); };
+setInterval(() => { if (pin) cargar(); }, 12000);
+</script></body></html>
