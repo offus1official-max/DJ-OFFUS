@@ -51,6 +51,16 @@ main{padding-bottom:110px}
 .redes img{width:32px;height:32px;flex:none}
 .redes b{overflow-wrap:anywhere}
 #oir .cerrar{display:block;width:auto;min-height:44px;margin:0 0 6px auto;padding:6px 16px;background:#fff;color:#101010;border-color:#fff}
+#oir .cerrar{
+display:block;
+width:auto;
+min-height:44px;
+margin:0 0 6px auto;
+padding:6px 16px;
+background:#fff;
+color:#101010;
+border-color:#fff;
+}
 </style>
 </head>
 <body>
@@ -213,6 +223,15 @@ $("yt").onclick = async () => {
   $("yt").textContent = "Ver más en YouTube";
 };
 const decir = t => $("aviso").textContent = t;
+function mostrarModal(icono, mensaje, color) {
+  $("modal-icono").textContent = icono;
+  $("modal-mensaje").textContent = mensaje;
+  $("modal-mensaje").style.color = color;
+  $("modal-pedido").classList.add("activo");
+}
+function cerrarModal() {
+  $("modal-pedido").classList.remove("activo");
+}
 const activar = () => {
   $("enviar").disabled = !(elegida && $("pagado").checked && $("foto").files.length && $("nombre").value.trim().split(/\s+/).length >= 2);
 };
@@ -243,8 +262,11 @@ $("enviar").onclick = async () => {
       const e = (await api({ accion: "estado", id: r.id }).catch(() => ({}))).estado;
       if (e !== "aceptado" && e !== "rechazado") return;
       clearInterval(reloj);
-      decir(e === "aceptado" ? "✅ ¡Pedido aceptado! Pronto suena." : "❌ Pedido rechazado. Acércate al DJ.");
-      $("aviso").scrollIntoView({ block: "center" });
+     if (e === "aceptado") {
+  mostrarModal("✅", "PEDIDO ACEPTADO, ¡SUENA PRONTO!!", "#22c55e");
+} else {
+  mostrarModal("❌", "PEDIDO RECHAZADO", "#ef4444");
+}
     }, 10000);
   } catch (e) { decir("No se pudo enviar. Inténtalo otra vez."); activar(); }
 };
@@ -265,5 +287,8 @@ if (!matchMedia("(prefers-reduced-motion: reduce)").matches && "IntersectionObse
   }, { passive: true });
 }
 </script>
+</script>
+</body>
+</html>
 </body>
 </html>
