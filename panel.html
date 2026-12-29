@@ -7,10 +7,12 @@ article{border:2px solid #555;border-radius:12px;padding:12px;margin-top:12px}ar
 button{cursor:pointer}button:disabled{opacity:.5}
 .aceptar{background:#157f3b;border-color:#2fbf62}.rechazar{background:#b3261e;border-color:#ff6b61}
 .hora{font-size:1.15em;font-weight:700;color:#ffd54a}
+.aceptado{color:#3ddc6d;font-weight:700}.rechazado{color:#ff6b61;font-weight:700}
+.turno{font-size:1.4em;font-weight:800;margin-bottom:4px}
 #barra{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}</style></head><body>
 <h1>Pedidos</h1>
 <input id="pin" type="password" placeholder="Tu clave"> <button id="entrar">Entrar</button>
-<div id="barra"><button id="actualizar">🔄 Actualizar lista</button> <button id="limpiar">🗑️ Eliminar atendidos</button></div>
+<div id="barra"><button id="actualizar">🔄 Actualizar lista</button> <button id="limpiar">🗑️ Eliminar rechazados</button></div>
 <p id="msg"></p><div id="lista"></div>
 <script>
 const API = "https://script.google.com/macros/s/AKfycbzAvtZ9xFi_Il_3SoVCuo98QTX7n-8bjLJH0cU3MZ619BjZ0hc1EjDwmWJshSL-7y5mDg/exec";
@@ -36,15 +38,21 @@ async function cargar() {
     const nueva = JSON.stringify(pedidos);
     if (nueva === firma) return;
     firma = nueva; $("lista").replaceChildren();
-    const peso = p => p.estado !== "pendiente" ? 2 : p.prio ? 0 : 1;
-    [...pedidos].sort((a, b) => peso(a) - peso(b)).forEach(p => {
+    const peso = p => p.estado === "rechazado" ? 2 : p.prio ? 0 : 1;
+    let turno = 0, haySigue = false;
+    [...pedidos].sort((a, b) => peso(a) - peso(b) || new Date(a.fecha) - new Date(b.fecha)).forEach(p => {
       const c = crear("article", "", $("lista"));
+      if (p.estado !== "rechazado") {
+        const sigue = !haySigue && p.estado === "aceptado";
+        if (sigue) haySigue = true;
+        crear("div", "N.º " + ++turno + (sigue ? " ▶ SIGUE" : ""), c).className = "turno";
+      }
       crear("b", (p.prio ? "⚡ PRIORIDAD · " : "") + p.cancion, c);
       crear("div", p.nombre + " · Bs " + p.monto, c);
       crear("div", "🕒 Pedido a las " + hora(p.fecha), c).className = "hora";
       if (p.dedica) crear("div", "Dedicatoria: " + p.dedica, c);
       if (/^[\w-]{11}$/.test(p.video)) { const a = crear("a", "Ver video", c); a.href = "https://youtu.be/" + p.video; a.target = "_blank"; }
-      crear("div", "Estado: " + p.estado, c);
+      crear("span", p.estado, crear("div", "Estado: ", c)).className = p.estado;
       crear("button", "Ver comprobante", c).onclick = async e => {
         e.target.disabled = true;
         const r = await api({ accion: "foto", id: p.id });
@@ -63,16 +71,16 @@ async function cargar() {
           boton.disabled = false;
         };
       });
-      else crear("button", "🗑️ Eliminar", c).onclick = () => { if (confirm("¿Eliminar este pedido del panel?")) eliminar([p.id]); };
+      else crear("button", p.estado === "aceptado" ? "✔ Ya sonó, quitar" : "🗑️ Eliminar", c).onclick = () => { if (confirm("¿Quitar este pedido del panel?")) eliminar([p.id]); };
     });
   } catch (e) { $("msg").textContent = "Sin conexión, reintentando…"; }
 }
 $("entrar").onclick = () => { pin = $("pin").value; firma = ""; cargar(); };
 $("actualizar").onclick = () => { if (!pin) return $("msg").textContent = "Primero entra con tu clave."; $("msg").textContent = "Actualizando…"; cargar(); };
 $("limpiar").onclick = () => {
-  const ids = pedidos.filter(p => p.estado !== "pendiente").map(p => p.id);
-  if (!ids.length) return $("msg").textContent = "No hay pedidos atendidos para eliminar.";
-  if (confirm("¿Eliminar " + ids.length + " pedidos atendidos del panel?")) eliminar(ids);
+  const ids = pedidos.filter(p => p.estado === "rechazado").map(p => p.id);
+  if (!ids.length) return $("msg").textContent = "No hay pedidos rechazados para eliminar.";
+  if (confirm("¿Eliminar " + ids.length + " pedidos rechazados del panel?")) eliminar(ids);
 };
 setInterval(() => { if (pin) cargar(); }, 12000);
 </script></body></html>
