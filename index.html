@@ -258,15 +258,34 @@ $("enviar").onclick = async () => {
     const r = await api({ accion: "nuevo", nombre: $("nombre").value.trim(), cancion: $("cancion").value.trim(), video, dedica: "", monto, prio: false, foto: await reducir($("foto").files[0]) });
     if (!r.id) throw new Error(r.error);
     decir("Pedido enviado. Esperando que el DJ lo confirme…");
-    const reloj = setInterval(async () => {
-      const e = (await api({ accion: "estado", id: r.id }).catch(() => ({}))).estado;
-      if (e !== "aceptado" && e !== "rechazado") return;
-      clearInterval(reloj);
-      decir(e === "aceptado" ? "Pedido aceptado, ¡suena pronto! 😎✅" : "Pedido rechazado");
-      ventana(e === "aceptado");
-    }, 10000);
+    try { localStorage.setItem("miPedido", r.id); } catch (e) {}
+    seguir(r.id);
   } catch (e) { decir("No se pudo enviar. Inténtalo otra vez."); activar(); }
 };
+
+// Revisa cada 5 segundos si el DJ ya respondió, incluso si la página se recargó
+let reloj, revisar = () => {};
+function seguir(id) {
+  clearInterval(reloj);
+  revisar = async () => {
+    const e = (await api({ accion: "estado", id }).catch(() => ({}))).estado;
+    if ((e !== "aceptado" && e !== "rechazado") || !revisar.activo) return;
+    revisar.activo = false; clearInterval(reloj);
+    try { localStorage.removeItem("miPedido"); } catch (x) {}
+    decir(e === "aceptado" ? "Pedido aceptado, ¡suena pronto! 😎✅" : "Pedido rechazado");
+    ventana(e === "aceptado");
+  };
+  revisar.activo = true;
+  reloj = setInterval(revisar, 5000);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && revisar.activo) revisar(); });
+try {
+  const id = localStorage.getItem("miPedido");
+  if (id) { decir("Esperando que el DJ confirme tu pedido…"); seguir(id); }
+} catch (e) {}
+// Para probar la ventana: agrega #probar al final del enlace
+const probar = () => { if (location.hash === "#probar") ventana(true); };
+addEventListener("hashchange", probar); probar();
 
 // Efectos al deslizar
 if (!matchMedia("(prefers-reduced-motion: reduce)").matches && "IntersectionObserver" in window) {
