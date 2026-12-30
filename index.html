@@ -58,6 +58,12 @@ main{padding-bottom:110px}
 #ventana p{color:#fff;font-size:1.5rem;font-weight:800;line-height:1.3;margin:0 0 20px}
 @keyframes entrar{from{opacity:0;transform:translateY(40px) scale(.7)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){#ventana[open]{animation:none}}
+#cajaFoto{margin-top:18px;padding:14px;border:3px dashed #ffd54a;border-radius:16px;background:rgba(255,213,74,.12);animation:latir 1.6s ease-in-out infinite}
+#cajaFoto label{margin-top:0;font-size:1.3rem;font-weight:800;text-align:center;color:#ffd54a}
+#cajaFoto.lista{border:3px solid #2fbf62;background:rgba(47,191,98,.14);animation:none}
+#cajaFoto.lista label{color:#2fbf62}
+@keyframes latir{50%{box-shadow:0 0 18px 4px rgba(255,213,74,.5)}}
+@media(prefers-reduced-motion:reduce){#cajaFoto{animation:none}}
 </style>
 </head>
 <body>
@@ -85,12 +91,14 @@ main{padding-bottom:110px}
 <h2>2. Deja tu propina (mínimo Bs 10)</h2>
 <div id="montos" style="margin-bottom:16px"></div>
 <img id="qr" alt="Código QR de pago" style="display:block;max-width:100%;box-sizing:border-box;margin:auto;background:#fff;padding:12px">
-<a id="bajar" download style="display:block;text-align:center;margin:10px 0;color:var(--ink);font-weight:700">Descargar QR de pago</a>
-<p>Si pagas desde este mismo celular, mantén presionado el QR para guardarlo (o toma captura) y ábrelo desde tu app de pago. Después sube aquí tu comprobante.</p>
+<a id="bajar" download style="display:block;text-align:center;margin:10px 0;color:var(--ink);font-weight:700">⬇️ Guardar QR en mi galería</a>
+<p>Si pagas desde este mismo celular, toca "Guardar QR en mi galería" (en iPhone elige "Guardar imagen") y ábrelo desde tu app de pago. Después sube aquí tu comprobante.</p>
 <h2>3. Envíala al DJ</h2>
 <label><input type="checkbox" id="pagado" style="width:auto;min-height:0;margin-right:8px">Ya pagué</label>
-<label for="foto">Foto del comprobante</label>
+<div id="cajaFoto">
+<label for="foto">📸 Coloca aquí tu comprobante</label>
 <input id="foto" type="file" accept="image/*">
+</div>
 <button class="principal" id="enviar" disabled>Enviar pedido</button>
 <p id="aviso" role="status"></p>
 <div id="oir"></div>
@@ -229,6 +237,21 @@ const activar = () => {
 };
 $("nombre").oninput = activar;
 $("foto").onchange = activar;
+$("foto").addEventListener("change", () => {
+  const hay = $("foto").files.length > 0;
+  $("cajaFoto").classList.toggle("lista", hay);
+  document.querySelector("#cajaFoto label").textContent = hay ? "✅ Comprobante cargado" : "📸 Coloca aquí tu comprobante";
+});
+// En iPhone la descarga va a Archivos: se abre el menú para "Guardar imagen" en Fotos
+$("bajar").addEventListener("click", e => {
+  const iphone = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent));
+  if (!iphone || !navigator.canShare) return;
+  const [cabeza, datos] = $("bajar").getAttribute("href").split(",");
+  const archivo = new File([Uint8Array.from(atob(datos), c => c.charCodeAt(0))], $("bajar").download, { type: cabeza.slice(5).split(";")[0] });
+  if (!navigator.canShare({ files: [archivo] })) return;
+  e.preventDefault();
+  navigator.share({ files: [archivo] }).catch(() => {});
+});
 $("pagado").onchange = activar; activar();
 function ventana(aceptado) {
   const v = $("ventana");
