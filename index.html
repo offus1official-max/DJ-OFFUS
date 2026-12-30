@@ -99,6 +99,7 @@ main{padding-bottom:110px}
 <label for="foto">📸 Coloca aquí tu comprobante</label>
 <input id="foto" type="file" accept="image/*">
 </div>
+<p id="falta" aria-live="polite" style="margin:14px 0 0;text-align:center;font-weight:700;color:#ffd54a"></p>
 <button class="principal" id="enviar" disabled>Enviar pedido</button>
 <p id="aviso" role="status"></p>
 <div id="oir"></div>
@@ -236,6 +237,17 @@ const activar = () => {
   $("enviar").disabled = !(elegida && $("pagado").checked && $("foto").files.length && $("nombre").value.trim().split(/\s+/).length >= 2);
 };
 $("nombre").oninput = activar;
+// Dice al cliente qué le falta para que se active "Enviar pedido"
+function avisarFalta() {
+  const falta = [];
+  if (!elegida) falta.push("elegir tu canción");
+  if ($("nombre").value.trim().split(/\s+/).length < 2) falta.push("escribir nombre y apellido");
+  if (!$("pagado").checked) falta.push('marcar "Ya pagué"');
+  if (!$("foto").files.length) falta.push("poner tu comprobante");
+  $("falta").textContent = falta.length ? "🔒 Para activar el botón falta: " + falta.join(", ") : $("enviar").disabled ? "" : "✅ ¡Listo! Ya puedes enviar tu pedido";
+}
+["input", "change", "click"].forEach(t => document.addEventListener(t, () => setTimeout(avisarFalta)));
+setTimeout(avisarFalta);
 $("foto").onchange = activar;
 $("foto").addEventListener("change", () => {
   const hay = $("foto").files.length > 0;
