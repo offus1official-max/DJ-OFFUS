@@ -3,82 +3,125 @@
 <title>Panel DJ OFFUS</title>
 <style>body{margin:auto;max-width:28rem;padding:16px;background:#101010;color:#fff;font:17px/1.45 system-ui,sans-serif}
 input,button{font:inherit;padding:10px;border-radius:10px;border:2px solid #777;background:#1c1c1c;color:#fff}
-article{border:2px solid #555;border-radius:12px;padding:12px;margin-top:12px}article button{margin:6px 6px 0 0}img{display:block;max-width:100%;margin-top:8px}a{color:#8cf}
-button{cursor:pointer}button:disabled{opacity:.5}
+button{cursor:pointer;touch-action:manipulation}button:active{transform:scale(.94);filter:brightness(1.4)}button:disabled{opacity:.5}
+article{border:2px solid #555;border-radius:12px;padding:12px;margin-top:12px}article button{margin:8px 6px 0 0}img{display:block;max-width:100%;margin-top:8px}a{color:#8cf}
 .aceptar{background:#157f3b;border-color:#2fbf62}.rechazar{background:#b3261e;border-color:#ff6b61}
-.hora{font-size:1.15em;font-weight:700;color:#ffd54a}
 .aceptado{color:#3ddc6d;font-weight:700}.rechazado{color:#ff6b61;font-weight:700}
-.turno{font-size:1.4em;font-weight:800;margin-bottom:4px}
-#barra{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}</style></head><body>
+.turno{font-size:1.4em;font-weight:800}
+.cancion{margin:8px 0;padding:10px;border-left:6px solid #00e5ff;border-radius:8px;background:#06343a;color:#00e5ff;font-size:1.45em;font-weight:900;line-height:1.25;overflow-wrap:anywhere}
+.monto{display:inline-block;margin:4px 0;padding:6px 16px;border-radius:10px;background:#ffd54a;color:#111;font-size:1.8em;font-weight:900}
+.hora{font-weight:700}
+#barra{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+#oido{position:fixed;left:0;right:0;bottom:0;max-width:28rem;margin:auto;padding:10px;background:#1c1c1c;border-top:3px solid #00e5ff}
+#oido[hidden]{display:none}#oido iframe{width:100%;aspect-ratio:16/9;border:0}#oido button{width:100%}
+body.oyendo{padding-bottom:22rem}</style></head><body>
 <h1>Pedidos</h1>
 <input id="pin" type="password" placeholder="Tu clave"> <button id="entrar">Entrar</button>
 <div id="barra"><button id="actualizar">🔄 Actualizar lista</button> <button id="limpiar">🗑️ Eliminar rechazados</button></div>
 <p id="msg"></p><div id="lista"></div>
+<div id="oido" hidden><div id="player"></div><button id="cerrar" class="rechazar">✖ Cerrar preescucha</button></div>
 <script>
 const API = "https://script.google.com/macros/s/AKfycbzAvtZ9xFi_Il_3SoVCuo98QTX7n-8bjLJH0cU3MZ619BjZ0hc1EjDwmWJshSL-7y5mDg/exec";
 const $ = id => document.getElementById(id);
-let pin = "", firma = "", pedidos = [];
-let borrados = [];
+let pin = "", firma = "", pedidos = [], borrados = [];
+const cambios = {}, fotos = {};
 try { borrados = JSON.parse(localStorage.getItem("borrados")) || []; } catch (e) {}
+const api = d => fetch(API, { method: "POST", body: JSON.stringify({ ...d, pin }) }).then(r => r.json());
+function crear(tipo, texto, padre) { const x = document.createElement(tipo); x.textContent = texto; padre.appendChild(x); return x; }
+const hora = f => isNaN(new Date(f)) ? "sin dato" : new Date(f).toLocaleTimeString("es-BO", { hour: "2-digit", minute: "2-digit" });
+const visibles = () => pedidos.filter(p => !borrados.includes(String(p.id)));
+
+function escuchar(video) {
+  const f = document.createElement("iframe");
+  f.src = "https://www.youtube.com/embed/" + video + "?autoplay=1&playsinline=1";
+  f.allow = "autoplay; encrypted-media";
+  f.referrerPolicy = "strict-origin-when-cross-origin";
+  $("player").replaceChildren(f);
+  $("oido").hidden = false; document.body.classList.add("oyendo");
+}
+$("cerrar").onclick = () => { $("player").replaceChildren(); $("oido").hidden = true; document.body.classList.remove("oyendo"); };
+
 function eliminar(ids) {
   borrados.push(...ids.map(String));
   try { localStorage.setItem("borrados", JSON.stringify(borrados)); } catch (e) {}
-  firma = ""; cargar();
+  pintar();
 }
-const hora = f => isNaN(new Date(f)) ? "sin dato" : new Date(f).toLocaleTimeString("es-BO", { hour: "2-digit", minute: "2-digit" });
-const api = d => fetch(API, { method: "POST", body: JSON.stringify({ ...d, pin }) }).then(r => r.json());
-function crear(tipo, texto, padre) { const x = document.createElement(tipo); x.textContent = texto; padre.appendChild(x); return x; }
+
+// Cambia el estado en pantalla al instante y lo guarda por detrás
+async function marcar(p, estado) {
+  const antes = p.estado;
+  cambios[p.id] = estado; p.estado = estado; pintar();
+  try {
+    const r = await api({ accion: "marcar", id: p.id, estado });
+    if (r.error) throw new Error(r.error);
+  } catch (e) {
+    delete cambios[p.id];
+    const actual = pedidos.find(x => x.id === p.id);
+    if (actual) actual.estado = antes;
+    pintar();
+    alert("No se guardó el pedido de " + p.nombre + ". Intenta de nuevo.");
+  }
+}
+
+function pintar() {
+  const lista = visibles();
+  $("msg").textContent = "Pendientes: " + lista.filter(p => p.estado === "pendiente").length;
+  const nueva = JSON.stringify(lista);
+  if (nueva === firma) return;
+  firma = nueva; $("lista").replaceChildren();
+  const peso = p => p.estado === "rechazado" ? 2 : p.prio ? 0 : 1;
+  let turno = 0, haySigue = false;
+  lista.sort((a, b) => peso(a) - peso(b) || new Date(a.fecha) - new Date(b.fecha)).forEach(p => {
+    const c = crear("article", "", $("lista"));
+    if (p.estado !== "rechazado") {
+      const sigue = !haySigue && p.estado === "aceptado";
+      if (sigue) haySigue = true;
+      crear("div", "N.º " + ++turno + (sigue ? " ▶ SIGUE" : ""), c).className = "turno";
+    }
+    if (p.prio) crear("div", "⚡ PRIORIDAD", c);
+    crear("div", "🎵 " + p.cancion, c).className = "cancion";
+    crear("div", "💰 Bs " + p.monto, c).className = "monto";
+    crear("div", p.nombre, c);
+    crear("div", "🕒 Pedido a las " + hora(p.fecha), c).className = "hora";
+    if (p.dedica) crear("div", "Dedicatoria: " + p.dedica, c);
+    crear("span", p.estado, crear("div", "Estado: ", c)).className = p.estado;
+    if (/^[\w-]{11}$/.test(p.video)) crear("button", "🎧 Preescuchar", c).onclick = () => escuchar(p.video);
+    else crear("div", "Sin video para preescuchar", c);
+    const ver = crear("button", "Ver comprobante", c);
+    const mostrar = () => { ver.disabled = true; ver.textContent = "Comprobante"; crear("img", "", c).src = fotos[p.id]; };
+    ver.onclick = async () => {
+      ver.disabled = true; ver.textContent = "Cargando…";
+      try {
+        const r = await api({ accion: "foto", id: p.id });
+        if (!r.foto) throw new Error();
+        fotos[p.id] = "data:image/jpeg;base64," + r.foto;
+        firma = ""; pintar();
+      } catch (e) { ver.disabled = false; ver.textContent = "Reintentar comprobante"; }
+    };
+    if (fotos[p.id]) mostrar();
+    if (p.estado === "pendiente") [["✔ Aceptar", "aceptado", "aceptar"], ["✖ Rechazar", "rechazado", "rechazar"]].forEach(([t, estado, clase]) => {
+      const b = crear("button", t, c);
+      b.className = clase; b.onclick = () => marcar(p, estado);
+    });
+    else crear("button", p.estado === "aceptado" ? "✔ Ya sonó, quitar" : "🗑️ Eliminar", c).onclick = () => { if (confirm("¿Quitar este pedido del panel?")) eliminar([p.id]); };
+  });
+}
+
 async function cargar() {
-  if (!API) return $("msg").textContent = "Falta poner el enlace de Apps Script.";
   try {
     const d = await api({ accion: "lista" });
     if (d.error) return $("msg").textContent = d.error;
-    pedidos = d.pedidos.filter(p => !borrados.includes(String(p.id)));
-    $("msg").textContent = "Pendientes: " + pedidos.filter(p => p.estado === "pendiente").length + " · Actualizado " + hora(Date.now());
-    const nueva = JSON.stringify(pedidos);
-    if (nueva === firma) return;
-    firma = nueva; $("lista").replaceChildren();
-    const peso = p => p.estado === "rechazado" ? 2 : p.prio ? 0 : 1;
-    let turno = 0, haySigue = false;
-    [...pedidos].sort((a, b) => peso(a) - peso(b) || new Date(a.fecha) - new Date(b.fecha)).forEach(p => {
-      const c = crear("article", "", $("lista"));
-      if (p.estado !== "rechazado") {
-        const sigue = !haySigue && p.estado === "aceptado";
-        if (sigue) haySigue = true;
-        crear("div", "N.º " + ++turno + (sigue ? " ▶ SIGUE" : ""), c).className = "turno";
-      }
-      crear("b", (p.prio ? "⚡ PRIORIDAD · " : "") + p.cancion, c);
-      crear("div", p.nombre + " · Bs " + p.monto, c);
-      crear("div", "🕒 Pedido a las " + hora(p.fecha), c).className = "hora";
-      if (p.dedica) crear("div", "Dedicatoria: " + p.dedica, c);
-      if (/^[\w-]{11}$/.test(p.video)) { const a = crear("a", "Ver video", c); a.href = "https://youtu.be/" + p.video; a.target = "_blank"; }
-      crear("span", p.estado, crear("div", "Estado: ", c)).className = p.estado;
-      crear("button", "Ver comprobante", c).onclick = async e => {
-        e.target.disabled = true;
-        const r = await api({ accion: "foto", id: p.id });
-        crear("img", "", c).src = "data:image/jpeg;base64," + r.foto;
-      };
-      if (p.estado === "pendiente") [["✔ Aceptar", "aceptado", "aceptar"], ["✖ Rechazar", "rechazado", "rechazar"]].forEach(([t, estado, clase]) => {
-        const boton = crear("button", t, c);
-        boton.className = clase;
-        boton.onclick = async () => {
-          boton.disabled = true;
-          try {
-            const r = await api({ accion: "marcar", id: p.id, estado });
-            if (r.error) $("msg").textContent = r.error;
-            else await cargar();
-          } catch (e) { $("msg").textContent = "No se pudo guardar. Intenta de nuevo."; }
-          boton.disabled = false;
-        };
-      });
-      else crear("button", p.estado === "aceptado" ? "✔ Ya sonó, quitar" : "🗑️ Eliminar", c).onclick = () => { if (confirm("¿Quitar este pedido del panel?")) eliminar([p.id]); };
+    d.pedidos.forEach(p => {
+      if (cambios[p.id] === p.estado) delete cambios[p.id];
+      else if (cambios[p.id]) p.estado = cambios[p.id];
     });
+    pedidos = d.pedidos; pintar();
   } catch (e) { $("msg").textContent = "Sin conexión, reintentando…"; }
 }
-$("entrar").onclick = () => { pin = $("pin").value; firma = ""; cargar(); };
-$("actualizar").onclick = () => { if (!pin) return $("msg").textContent = "Primero entra con tu clave."; $("msg").textContent = "Actualizando…"; cargar(); };
+$("entrar").onclick = () => { pin = $("pin").value; firma = ""; $("msg").textContent = "Cargando…"; cargar(); };
+$("actualizar").onclick = () => { if (!pin) return $("msg").textContent = "Primero entra con tu clave."; $("msg").textContent = "Actualizando…"; firma = ""; cargar(); };
 $("limpiar").onclick = () => {
-  const ids = pedidos.filter(p => p.estado === "rechazado").map(p => p.id);
+  const ids = visibles().filter(p => p.estado === "rechazado").map(p => p.id);
   if (!ids.length) return $("msg").textContent = "No hay pedidos rechazados para eliminar.";
   if (confirm("¿Eliminar " + ids.length + " pedidos rechazados del panel?")) eliminar(ids);
 };
