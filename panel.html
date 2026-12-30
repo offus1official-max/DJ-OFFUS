@@ -8,12 +8,13 @@ article{border:2px solid #555;border-radius:12px;padding:12px;margin-top:12px}ar
 .aceptar{background:#157f3b;border-color:#2fbf62}.rechazar{background:#b3261e;border-color:#ff6b61}
 .aceptado{color:#3ddc6d;font-weight:700}.rechazado{color:#ff6b61;font-weight:700}
 .turno{font-size:1.4em;font-weight:800}
-.cancion{margin:8px 0;padding:10px;border-left:6px solid #00e5ff;border-radius:8px;background:#06343a;color:#00e5ff;font-size:1.45em;font-weight:900;line-height:1.25;overflow-wrap:anywhere}
-.monto{display:inline-block;margin:4px 0;padding:6px 16px;border-radius:10px;background:#ffd54a;color:#111;font-size:1.8em;font-weight:900}
+.cancion{margin:8px 0;padding:10px;border-left:6px solid #00e5ff;border-radius:8px;background:#06343a;color:#00e5ff;font-size:1.15em;font-weight:800;line-height:1.25;overflow-wrap:anywhere}
+.monto{display:inline-block;margin:4px 0;padding:3px 10px;border-radius:8px;background:#ffd54a;color:#111;font-size:1.2em;font-weight:800}
 .hora{font-weight:700}
 #barra{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 #oido{position:fixed;left:0;right:0;bottom:0;max-width:28rem;margin:auto;padding:10px;background:#1c1c1c;border-top:3px solid #00e5ff}
-#oido[hidden]{display:none}#oido iframe{width:100%;aspect-ratio:16/9;border:0}#oido button{width:100%}
+#oido[hidden]{display:none}#player{max-height:45vh;overflow:auto}#player audio{width:100%;margin:4px 0 10px}
+#oido iframe{width:100%;aspect-ratio:16/9;border:0}#oido button{width:100%}
 body.oyendo{padding-bottom:22rem}</style></head><body>
 <h1>Pedidos</h1>
 <input id="pin" type="password" placeholder="Tu clave"> <button id="entrar">Entrar</button>
@@ -24,22 +25,51 @@ body.oyendo{padding-bottom:22rem}</style></head><body>
 const API = "https://script.google.com/macros/s/AKfycbzAvtZ9xFi_Il_3SoVCuo98QTX7n-8bjLJH0cU3MZ619BjZ0hc1EjDwmWJshSL-7y5mDg/exec";
 const $ = id => document.getElementById(id);
 let pin = "", firma = "", pedidos = [], borrados = [];
-const cambios = {}, fotos = {};
+const cambios = {}, fotos = {}, abiertas = new Set();
 try { borrados = JSON.parse(localStorage.getItem("borrados")) || []; } catch (e) {}
 const api = d => fetch(API, { method: "POST", body: JSON.stringify({ ...d, pin }) }).then(r => r.json());
 function crear(tipo, texto, padre) { const x = document.createElement(tipo); x.textContent = texto; padre.appendChild(x); return x; }
 const hora = f => isNaN(new Date(f)) ? "sin dato" : new Date(f).toLocaleTimeString("es-BO", { hour: "2-digit", minute: "2-digit" });
 const visibles = () => pedidos.filter(p => !borrados.includes(String(p.id)));
 
+let pedidoApple = 0;
+function abrirOido() { pedidoApple++; $("player").replaceChildren(); $("oido").hidden = false; document.body.classList.add("oyendo"); }
+
+// Muestras de 30 segundos de Apple Music, buscadas por el nombre de la canción
+function escucharApple(cancion) {
+  abrirOido();
+  const turno = pedidoApple, caja = $("player"), aviso = crear("div", "Buscando en Apple Music…", caja);
+  const nombre = "apple" + Date.now(), guion = document.createElement("script");
+  const limpio = cancion.replace(/\(.*?\)|\[.*?\]|official|video oficial|music video|lyrics?|letra|\|/gi, " ").replace(/\s+/g, " ").trim();
+  const fin = () => { guion.remove(); window[nombre] = () => {}; clearTimeout(espera); };
+  const fallo = () => { fin(); if (turno === pedidoApple) aviso.textContent = "No se pudo buscar en Apple Music. Prueba otra vez."; };
+  const espera = setTimeout(fallo, 10000);
+  window[nombre] = d => {
+    fin();
+    if (turno !== pedidoApple) return;
+    const temas = d.results.filter(t => t.previewUrl);
+    aviso.textContent = temas.length ? "Elige y toca ▶ (muestra de 30 segundos)" : "No se encontró en Apple Music.";
+    temas.forEach(t => {
+      crear("div", t.trackName + " · " + t.artistName, caja);
+      const a = crear("audio", "", caja); a.controls = true; a.src = t.previewUrl;
+      a.onplay = () => caja.querySelectorAll("audio").forEach(o => { if (o !== a) o.pause(); });
+      const l = crear("a", "Abrir en Apple Music", caja); l.href = t.trackViewUrl; l.target = "_blank";
+    });
+  };
+  guion.onerror = fallo;
+  guion.src = "https://itunes.apple.com/search?media=music&entity=song&limit=3&callback=" + nombre + "&term=" + encodeURIComponent(limpio);
+  document.body.appendChild(guion);
+}
+
 function escuchar(video) {
+  abrirOido();
   const f = document.createElement("iframe");
   f.src = "https://www.youtube.com/embed/" + video + "?autoplay=1&playsinline=1";
   f.allow = "autoplay; encrypted-media";
   f.referrerPolicy = "strict-origin-when-cross-origin";
-  $("player").replaceChildren(f);
-  $("oido").hidden = false; document.body.classList.add("oyendo");
+  $("player").appendChild(f);
 }
-$("cerrar").onclick = () => { $("player").replaceChildren(); $("oido").hidden = true; document.body.classList.remove("oyendo"); };
+$("cerrar").onclick = () => { pedidoApple++; $("player").replaceChildren(); $("oido").hidden = true; document.body.classList.remove("oyendo"); };
 
 function eliminar(ids) {
   borrados.push(...ids.map(String));
@@ -85,20 +115,24 @@ function pintar() {
     crear("div", "🕒 Pedido a las " + hora(p.fecha), c).className = "hora";
     if (p.dedica) crear("div", "Dedicatoria: " + p.dedica, c);
     crear("span", p.estado, crear("div", "Estado: ", c)).className = p.estado;
-    if (/^[\w-]{11}$/.test(p.video)) crear("button", "🎧 Preescuchar", c).onclick = () => escuchar(p.video);
-    else crear("div", "Sin video para preescuchar", c);
-    const ver = crear("button", "Ver comprobante", c);
-    const mostrar = () => { ver.disabled = true; ver.textContent = "Comprobante"; crear("img", "", c).src = fotos[p.id]; };
+    if (/^[\w-]{11}$/.test(p.video)) crear("button", "▶ YouTube", c).onclick = () => escuchar(p.video);
+    crear("button", "🎵 Apple Music", c).onclick = () => escucharApple(p.cancion);
+    const abierta = abiertas.has(p.id);
+    const ver = crear("button", abierta ? "✖ Cerrar comprobante" : "Ver comprobante", c);
+    const repintar = () => { firma = ""; pintar(); };
     ver.onclick = async () => {
-      ver.disabled = true; ver.textContent = "Cargando…";
-      try {
-        const r = await api({ accion: "foto", id: p.id });
-        if (!r.foto) throw new Error();
-        fotos[p.id] = "data:image/jpeg;base64," + r.foto;
-        firma = ""; pintar();
-      } catch (e) { ver.disabled = false; ver.textContent = "Reintentar comprobante"; }
+      if (abiertas.delete(p.id)) return repintar();
+      if (!fotos[p.id]) {
+        ver.disabled = true; ver.textContent = "Cargando…";
+        try {
+          const r = await api({ accion: "foto", id: p.id });
+          if (!r.foto) throw new Error();
+          fotos[p.id] = "data:image/jpeg;base64," + r.foto;
+        } catch (e) { ver.disabled = false; ver.textContent = "Reintentar comprobante"; return; }
+      }
+      abiertas.add(p.id); repintar();
     };
-    if (fotos[p.id]) mostrar();
+    if (abierta) crear("img", "", c).src = fotos[p.id];
     if (p.estado === "pendiente") [["✔ Aceptar", "aceptado", "aceptar"], ["✖ Rechazar", "rechazado", "rechazar"]].forEach(([t, estado, clase]) => {
       const b = crear("button", t, c);
       b.className = clase; b.onclick = () => marcar(p, estado);
