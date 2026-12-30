@@ -47,17 +47,16 @@ function escucharApple(cancion) {
   window[nombre] = d => {
     fin();
     if (turno !== pedidoApple) return;
-    const temas = d.results.filter(t => t.previewUrl);
+    const temas = (d.results || []).filter(t => t.previewUrl).slice(0, 3);
     aviso.textContent = temas.length ? "Elige y toca ▶ (muestra de 30 segundos)" : "No se encontró en Apple Music.";
     temas.forEach(t => {
       crear("div", t.trackName + " · " + t.artistName, caja);
       const a = crear("audio", "", caja); a.controls = true; a.src = t.previewUrl;
       a.onplay = () => caja.querySelectorAll("audio").forEach(o => { if (o !== a) o.pause(); });
-      const l = crear("a", "Abrir en Apple Music", caja); l.href = t.trackViewUrl; l.target = "_blank";
     });
   };
   guion.onerror = fallo;
-  guion.src = "https://itunes.apple.com/search?media=music&entity=song&limit=3&callback=" + nombre + "&term=" + encodeURIComponent(limpio);
+  guion.src = "https://itunes.apple.com/search?entity=song&limit=50&term=" + encodeURIComponent(limpio) + "&callback=" + nombre;
   document.body.appendChild(guion);
 }
 
